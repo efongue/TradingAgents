@@ -248,7 +248,9 @@ test("Challenger Oracle: Real Browser CSS Property Inheritance, Specificity & Ra
     const page = await browser.newPage();
     await page.setViewport({ width: 1280, height: 800 });
 
-    // Open settings page (contains multiple components, badges, theme buttons)
+    await page.evaluateOnNewDocument(() => {
+      localStorage.setItem("tradingagents_theme", "dark");
+    });
     await page.goto("http://127.0.0.1:8787/?page=settings", { waitUntil: "domcontentloaded", timeout: 15000 });
 
     // Helper to evaluate computed style
@@ -284,12 +286,14 @@ test("Challenger Oracle: Real Browser CSS Property Inheritance, Specificity & Ra
       });
     };
 
-    // 1. Force Dark Theme and check inheritance
-    await page.evaluate(() => {
-      document.documentElement.setAttribute("data-theme", "dark");
-      localStorage.setItem("tradingagents_theme", "dark");
-    });
-    await new Promise((r) => setTimeout(r, 100));
+    const waitForTheme = (theme) => page.waitForFunction(
+      (expected) => document.documentElement.dataset.theme === expected
+        && localStorage.getItem("tradingagents_theme") === expected,
+      { timeout: 5000 },
+      theme,
+    );
+    await page.waitForSelector(".theme-toggle", { visible: true, timeout: 5000 });
+    await waitForTheme("dark");
     const darkTokens = await getComputedTokens();
 
     assert.equal(darkTokens.bg, "#05080e", "Dark mode --bg should be #05080e");
@@ -300,12 +304,8 @@ test("Challenger Oracle: Real Browser CSS Property Inheritance, Specificity & Ra
     assert.equal(darkTokens.textSecondary, "#cbd5e1", "Dark mode --text-secondary should be #cbd5e1");
     assert.equal(darkTokens.muted, "#94a3b8", "Dark mode --muted should be #94a3b8");
 
-    // 2. Switch to Light Theme and check inheritance
-    await page.evaluate(() => {
-      document.documentElement.setAttribute("data-theme", "light");
-      localStorage.setItem("tradingagents_theme", "light");
-    });
-    await new Promise((r) => setTimeout(r, 100));
+    await page.click(".theme-toggle");
+    await waitForTheme("light");
     const lightTokens = await getComputedTokens();
 
     assert.equal(lightTokens.bg, "#f8fafc", "Light mode --bg should be #f8fafc");
@@ -336,11 +336,8 @@ test("Challenger Oracle: Real Browser CSS Property Inheritance, Specificity & Ra
     assert.equal(postStressLightTokens.surface, "#ffffff", "Post-stress light --surface must remain #ffffff");
     assert.equal(postStressLightTokens.text, "#0f172a", "Post-stress light --text must remain #0f172a");
 
-    // Switch back to dark and verify
-    await page.evaluate(() => {
-      document.documentElement.setAttribute("data-theme", "dark");
-    });
-    await new Promise((r) => setTimeout(r, 50));
+    await page.click(".theme-toggle");
+    await waitForTheme("dark");
     const postStressDarkTokens = await getComputedTokens();
     assert.equal(postStressDarkTokens.bg, "#05080e", "Post-stress dark --bg must remain #05080e");
     assert.equal(postStressDarkTokens.surface, "#090e15", "Post-stress dark --surface must remain #090e15");

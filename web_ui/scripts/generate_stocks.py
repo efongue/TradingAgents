@@ -336,7 +336,7 @@ TRADE_REPUBLIC_ALIASES = {
 
 def generate_file():
     target_path = Path("web_ui/src/companyNames.js")
-    
+
     lines = [
         "// Dictionnaire et résolveur universel des entreprises cotées (US, CAC 40, SBF 120, DAX, Europe & ADRs)",
         "// Les tickers canoniques utilisent le format Yahoo Finance (.PA pour Paris, .DE pour Xetra, .SW pour Zurich, etc.)",
@@ -474,7 +474,7 @@ export function searchStocks(query, limit = 8) {
 }
 """
     ]
-    
+
     target_path.write_text("\n".join(lines), encoding="utf-8")
     print(f"Generated {target_path} with {len(COMPANIES)} companies and {len(TRADE_REPUBLIC_ALIASES)} Trade Republic aliases.")
 

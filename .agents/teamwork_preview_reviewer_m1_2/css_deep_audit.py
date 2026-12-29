@@ -1,7 +1,7 @@
 import re
 
 styles_path = "/Users/etienne/Documents/ChatGPT/TradingAgents/web_ui/src/styles.css"
-with open(styles_path, "r", encoding="utf-8") as f:
+with open(styles_path, encoding="utf-8") as f:
     css = f.read()
 
 # 1. Check brace matching
@@ -20,12 +20,12 @@ print(f"Total variables defined in :root: {len(root_vars)}")
 print(f"Total variables defined in [data-theme='light']: {len(light_vars)}")
 
 # Variables in :root but not in [data-theme="light"]
-root_only = sorted(list(root_vars - light_vars))
+root_only = sorted(root_vars - light_vars)
 print(f"Variables in :root not overridden in [data-theme='light'] ({len(root_only)}): {root_only}")
 
 # 3. Check for any var(--...) references throughout styles.css that are never defined in :root
 all_var_uses = set(re.findall(r'var\((--[a-zA-Z0-9_-]+)', css))
-undefined_vars = sorted(list(all_var_uses - root_vars))
+undefined_vars = sorted(all_var_uses - root_vars)
 print(f"Undefined CSS variables used in styles.css ({len(undefined_vars)}): {undefined_vars}")
 
 # 4. Check for hardcoded dark hex colors inside [data-theme="light"] blocks

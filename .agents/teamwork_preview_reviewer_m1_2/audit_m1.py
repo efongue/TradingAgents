@@ -1,5 +1,5 @@
-import re
 import math
+
 
 def hex_to_rgb(hex_str):
     hex_str = hex_str.strip().lstrip('#')
@@ -44,12 +44,12 @@ colors_to_test = [
     ("Muted Text on bg", "#64748b", "#f8fafc"),
     ("Dark Slate Nav Item", "#475569", "#ffffff"),
     ("Dark Slate Nav Item on f8fafc", "#475569", "#f8fafc"),
-    
+
     # Financial Signals
     ("Bullish Text Ink", "#065f46", "#ffffff"),
     ("Neutral Text Ink", "#92400e", "#ffffff"),
     ("Bearish Text Ink", "#991b1b", "#ffffff"),
-    
+
     # Decision Badges on White & Blended badge backgrounds
     ("Decision Positive Tier 3 (Strong)", "#065f46", "#ffffff"),
     ("Decision Positive Tier 2 (Strategic)", "#0f766e", "#ffffff"),
@@ -58,12 +58,12 @@ colors_to_test = [
     ("Decision Negative Tier 2 (Strategic)", "#be123c", "#ffffff"),
     ("Decision Negative Tier 1 (Moderate)", "#991b1b", "#ffffff"),
     ("Decision Neutral Tier", "#92400e", "#ffffff"),
-    
+
     # Sparklines
     ("Sparkline Positive", "#065f46", "#ffffff"),
     ("Sparkline Negative", "#991b1b", "#ffffff"),
     ("Sparkline Neutral", "#92400e", "#ffffff"),
-    
+
     # Stage Badges
     ("Stage Metric Duration", "#0369a1", "#ffffff"),
     ("Stage Metric Tokens", "#0f766e", "#ffffff"),
@@ -71,20 +71,20 @@ colors_to_test = [
     ("Stage Status Active", "#0284c7", "#ffffff"),
     ("Stage Status Error", "#991b1b", "#ffffff"),
     ("Stage Status Unverified", "#92400e", "#ffffff"),
-    
+
     # Timing Badges
     ("Timing Immediate", "#065f46", "#ffffff"),
     ("Timing Breakout", "#0369a1", "#ffffff"),
     ("Timing Defensive", "#92400e", "#ffffff"),
     ("Timing Bearish", "#991b1b", "#ffffff"),
     ("Timing Hold", "#475569", "#ffffff"),
-    
+
     # Popovers & Disclaimers
     ("Disclaimer Strong", "#92400e", "#ffffff"),
     ("Disclaimer Body", "#475569", "#ffffff"),
     ("Pipeline Guide Strong", "#0f172a", "#f8fafc"),
     ("Pipeline Guide Body", "#475569", "#f8fafc"),
-    
+
     # Headings & Brand
     ("Brand Gradient Dark End", "#0f172a", "#ffffff"),
     ("Brand Gradient Teal End", "#0d9488", "#ffffff"),

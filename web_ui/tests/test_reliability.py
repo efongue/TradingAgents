@@ -4,28 +4,7 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
-from web_ui import server
-from web_ui.server import (
-    ProgressCallback,
-    analysis_parameters,
-    analysis_limits,
-    apply_output_budget,
-    context_usage,
-    data_steps,
-    describe_analysis_error,
-    fail_active_data_step,
-    load_historical_job,
-    parse_snapshot,
-    record_graph_node_complete,
-    record_graph_node_start,
-    record_data_progress,
-    reliability_checks,
-    stages,
-    tradingagents_capabilities,
-    web_analysis_config,
-    workflow_stage_steps,
-)
-
+from web_ui.tests.server_fixture import server
 
 SNAPSHOT = """
 Latest trading row used: 2026-08-21
@@ -47,7 +26,7 @@ OLLAMA_RUNTIME = {
 
 class ReliabilityTests(TestCase):
     def test_capabilities_follow_the_engine_analyst_registry(self):
-        capabilities = tradingagents_capabilities()
+        capabilities = server.tradingagents_capabilities()
         analyst_ids = [analyst["id"] for analyst in capabilities["analysts"]]
 
         self.assertEqual(analyst_ids, list(server.ANALYST_NODE_SPECS))
@@ -65,9 +44,9 @@ class ReliabilityTests(TestCase):
 
     def test_data_progress_advances_real_substeps(self):
         job_id = "data-progress-test"
-        server.JOBS[job_id] = {"data_steps": data_steps(0), "logs": []}
+        server.JOBS[job_id] = {"data_steps": server.data_steps(0), "logs": []}
         try:
-            record_data_progress(
+            server.record_data_progress(
                 job_id,
                 "ohlcv_loaded",
                 {"rows": 252, "latest_date": "2026-08-24"},
@@ -77,7 +56,7 @@ class ReliabilityTests(TestCase):
             self.assertEqual(current[1]["status"], "active")
             self.assertIn("252 séances", current[0]["detail"])
 
-            record_data_progress(
+            server.record_data_progress(
                 job_id,
                 "indicators_calculated",
                 {"available": 10, "total": 11},
@@ -89,8 +68,8 @@ class ReliabilityTests(TestCase):
             server.JOBS.pop(job_id, None)
 
     def test_active_data_error_identifies_the_failing_substep(self):
-        failed = fail_active_data_step(
-            data_steps(0),
+        failed = server.fail_active_data_step(
+            server.data_steps(0),
             "No OHLCV data available for INVALIDZZZZZ.",
         )
 
@@ -99,7 +78,7 @@ class ReliabilityTests(TestCase):
         self.assertTrue(all(step["status"] == "pending" for step in failed[1:]))
 
     def test_data_stage_describes_the_verified_collection(self):
-        detail = stages(0)[0]["detail"]
+        detail = server.stages(0)[0]["detail"]
 
         self.assertIn("Yahoo Finance", detail)
         self.assertIn("OHLCV", detail)
@@ -107,28 +86,28 @@ class ReliabilityTests(TestCase):
         self.assertIn("calcul local de 11 indicateurs", detail)
 
     def test_snapshot_extracts_verified_close_and_date(self):
-        snapshot = parse_snapshot(SNAPSHOT)
+        snapshot = server.parse_snapshot(SNAPSHOT)
 
         self.assertEqual(snapshot["latest_date"], "2026-08-21")
         self.assertEqual(snapshot["close"], 750.0)
 
     def test_inconsistent_price_blocks_decision(self):
-        snapshot = parse_snapshot(SNAPSHOT)
+        snapshot = server.parse_snapshot(SNAPSHOT)
 
-        result = reliability_checks(snapshot, "Prix d’entrée à 515.00", 4)
+        result = server.reliability_checks(snapshot, "Prix d’entrée à 515.00", 4)
 
         self.assertTrue(result["blocked"])
         self.assertIn(515.0, result["price_candidates"])
 
     def test_consistent_price_keeps_decision_available(self):
-        snapshot = parse_snapshot(SNAPSHOT)
+        snapshot = server.parse_snapshot(SNAPSHOT)
 
-        result = reliability_checks(snapshot, "Prix d’entrée à 745.00", 4)
+        result = server.reliability_checks(snapshot, "Prix d’entrée à 745.00", 4)
 
         self.assertFalse(result["blocked"])
 
     def test_missing_verified_price_blocks_decision(self):
-        result = reliability_checks({"close": None, "latest_date": None}, "ACHETER", 4)
+        result = server.reliability_checks({"close": None, "latest_date": None}, "ACHETER", 4)
 
         self.assertTrue(result["blocked"])
 
@@ -142,7 +121,7 @@ class ReliabilityTests(TestCase):
 
         graph = Graph()
 
-        budget = apply_output_budget(graph, 2)
+        budget = server.apply_output_budget(graph, 2)
 
         self.assertEqual(budget, 1000)
         self.assertEqual(graph.quick_thinking_llm.max_tokens, 1000)
@@ -150,12 +129,12 @@ class ReliabilityTests(TestCase):
 
     def test_context_usage_exposes_prompt_output_and_limit(self):
         limits = {
-            **analysis_limits(depth=3, analyst_count=4),
+            **server.analysis_limits(depth=3, analyst_count=4),
             **OLLAMA_RUNTIME,
             "max_output_tokens": 1600,
         }
 
-        usage = context_usage(limits, prompt_tokens=4007)
+        usage = server.context_usage(limits, prompt_tokens=4007)
 
         self.assertEqual(usage["context_window_tokens"], 4096)
         self.assertEqual(usage["max_output_tokens"], 1600)
@@ -170,8 +149,12 @@ class ReliabilityTests(TestCase):
             "capabilities": {"tool_calling": True, "reasoning": True},
         }]}
 
-        with patch.object(server, "llm_json", return_value=payload):
+        with (
+            patch.object(server, "LLM_ENDPOINT", "https://example.invalid/v1"),
+            patch.object(server, "llm_json", return_value=payload) as request,
+        ):
             runtime = server.llm_runtime_info()
+        request.assert_called_once_with("/models")
 
         self.assertTrue(runtime["online"])
         self.assertEqual(runtime["active_model"], server.MODEL)
@@ -180,29 +163,40 @@ class ReliabilityTests(TestCase):
         self.assertTrue(runtime["capabilities"]["tool_calling"])
 
     def test_runtime_is_offline_when_the_configured_model_is_missing(self):
-        with patch.object(server, "llm_json", return_value={"data": []}):
+        with (
+            patch.object(server, "LLM_ENDPOINT", "https://example.invalid/v1"),
+            patch.object(server, "llm_json", return_value={"data": []}) as request,
+        ):
             runtime = server.llm_runtime_info()
+        request.assert_called_once_with("/models")
 
         self.assertFalse(runtime["online"])
         self.assertIsNone(runtime["capabilities"]["max_input_tokens"])
 
+    def test_runtime_skips_discovery_when_no_endpoint_is_configured(self):
+        with patch.object(server, "LLM_ENDPOINT", ""), patch.object(server, "llm_json") as request:
+            runtime = server.llm_runtime_info()
+        request.assert_not_called()
+        self.assertFalse(runtime["online"])
+
     def test_model_capacity_is_not_presented_as_an_active_window(self):
         runtime = {"capabilities": {"max_input_tokens": 272000}}
 
-        limits = analysis_limits(1, 1, runtime)
+        limits = server.analysis_limits(1, 1, runtime)
 
         self.assertIsNone(limits["context_window_tokens"])
         self.assertEqual(limits["model_capacity_tokens"], 272000)
 
     def test_web_config_preserves_env_selected_provider(self):
-        config = web_analysis_config(1)
+        config = server.web_analysis_config(1)
 
         self.assertEqual(config["llm_provider"], server.DEFAULT_CONFIG["llm_provider"])
         self.assertEqual(config["backend_url"], server.DEFAULT_CONFIG["backend_url"])
         self.assertEqual(config["quick_think_llm"], server.DEFAULT_CONFIG["quick_think_llm"])
 
     def test_effective_parameters_expose_sources_news_memory_and_resume(self):
-        config = web_analysis_config(3)
+        config = server.web_analysis_config(3)
+        config["benchmark_ticker"] = None
         events = [
             {
                 "source": "Yahoo Finance",
@@ -221,12 +215,12 @@ class ReliabilityTests(TestCase):
             },
         ]
 
-        parameters = analysis_parameters(
+        parameters = server.analysis_parameters(
             ticker="AAPL",
             analysts=["market", "news", "social", "fundamentals"],
             depth=3,
             config=config,
-            limits=analysis_limits(3, 4, OLLAMA_RUNTIME),
+            limits=server.analysis_limits(3, 4, OLLAMA_RUNTIME),
             events=events,
             completed_calls=25,
             llm_errors=0,
@@ -250,11 +244,11 @@ class ReliabilityTests(TestCase):
             "llm_errors": 0,
             "tool_calls": 0,
             "logs": [],
-            "limits": analysis_limits(1, 1, OLLAMA_RUNTIME),
+            "limits": server.analysis_limits(1, 1, OLLAMA_RUNTIME),
             "source_events": [],
         }
         try:
-            callback = ProgressCallback(job_id, 10, web_analysis_config(1))
+            callback = server.ProgressCallback(job_id, 10, server.web_analysis_config(1))
             callback.on_tool_start(
                 {"name": "get_news"},
                 '{"ticker":"AAPL","start_date":"2026-08-17","end_date":"2026-08-24"}',
@@ -273,16 +267,16 @@ class ReliabilityTests(TestCase):
         job_id = "graph-progress-test"
         with TemporaryDirectory() as temp_dir, patch.object(server, "REPORTS_DIR", Path(temp_dir)):
             server.JOBS[job_id] = {
-                "stages": stages(1),
-                "stage_steps": workflow_stage_steps(job_id, ["market"]),
+                "stages": server.stages(1),
+                "stage_steps": server.workflow_stage_steps(job_id, ["market"]),
                 "logs": [],
             }
             try:
-                record_graph_node_start(job_id, "Market Analyst")
+                server.record_graph_node_start(job_id, "Market Analyst")
                 analyst_step = server.JOBS[job_id]["stage_steps"]["analysts"][0]
                 self.assertEqual(analyst_step["status"], "active")
 
-                record_graph_node_complete(
+                server.record_graph_node_complete(
                     job_id,
                     "Market Analyst",
                     {"market_report": "# Rapport marché"},
@@ -295,12 +289,12 @@ class ReliabilityTests(TestCase):
                 )
                 self.assertTrue((Path(temp_dir) / job_id / "1_analysts" / "market.md").is_file())
 
-                record_graph_node_start(job_id, "Bull Researcher")
+                server.record_graph_node_start(job_id, "Bull Researcher")
                 bull_step = server.JOBS[job_id]["stage_steps"]["debate"][0]
                 self.assertEqual(bull_step["status"], "active")
                 self.assertEqual(server.JOBS[job_id]["stages"][2]["status"], "active")
 
-                record_graph_node_complete(
+                server.record_graph_node_complete(
                     job_id,
                     "Bull Researcher",
                     {"investment_debate_state": {"bull_history": "Argument haussier"}},
@@ -315,14 +309,14 @@ class ReliabilityTests(TestCase):
         job_id = "callback-node-test"
         with TemporaryDirectory() as temp_dir, patch.object(server, "REPORTS_DIR", Path(temp_dir)):
             server.JOBS[job_id] = {
-                "stages": stages(1),
-                "stage_steps": workflow_stage_steps(job_id, ["market"]),
+                "stages": server.stages(1),
+                "stage_steps": server.workflow_stage_steps(job_id, ["market"]),
                 "logs": [],
                 "llm_calls": 0,
-                "limits": analysis_limits(1, 1, OLLAMA_RUNTIME),
+                "limits": server.analysis_limits(1, 1, OLLAMA_RUNTIME),
             }
             try:
-                callback = ProgressCallback(job_id, 8, web_analysis_config(1))
+                callback = server.ProgressCallback(job_id, 8, server.web_analysis_config(1))
                 callback.on_chain_start(
                     {},
                     {},
@@ -343,13 +337,13 @@ class ReliabilityTests(TestCase):
 
     def test_gateway_500_under_context_pressure_gets_clear_diagnostic(self):
         limits = {
-            **analysis_limits(3, 4),
+            **server.analysis_limits(3, 4),
             **OLLAMA_RUNTIME,
             "max_output_tokens": 1600,
         }
-        job = {"limits": context_usage(limits, 4007)}
+        job = {"limits": server.context_usage(limits, 4007)}
 
-        failure = describe_analysis_error(RuntimeError("Error code: 500 - Internal Server Error"), job)
+        failure = server.describe_analysis_error(RuntimeError("Error code: 500 - Internal Server Error"), job)
 
         self.assertEqual(failure["code"], "context_limit")
         self.assertIn("4 007 tokens", failure["message"])
@@ -357,9 +351,9 @@ class ReliabilityTests(TestCase):
         self.assertIn("Réduisez la profondeur", failure["recommendation"])
 
     def test_generic_error_is_not_mislabeled_as_context_limit(self):
-        job = {"limits": analysis_limits(1, 1, OLLAMA_RUNTIME)}
+        job = {"limits": server.analysis_limits(1, 1, OLLAMA_RUNTIME)}
 
-        failure = describe_analysis_error(ValueError("Cours indisponible"), job)
+        failure = server.describe_analysis_error(ValueError("Cours indisponible"), job)
 
         self.assertEqual(failure["code"], "analysis_error")
         self.assertIn("ValueError", failure["technical"])
@@ -386,7 +380,7 @@ class ReliabilityTests(TestCase):
             }]), encoding="utf-8")
 
             with patch.object(server, "HISTORY_FILE", history_file), patch.object(server, "REPORTS_DIR", reports_dir):
-                job = load_historical_job(history_id)
+                job = server.load_historical_job(history_id)
 
         self.assertIsNotNone(job)
         self.assertEqual(job["ticker"], "AAPL")
