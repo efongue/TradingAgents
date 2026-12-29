@@ -1,8 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 import {
   getDecisionTone,
@@ -11,13 +8,10 @@ import {
 } from "../src/decisionUtils.js";
 import { getCompanyName } from "../src/companyNames.js";
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const historyFile = path.resolve(__dirname, "../data/history.json");
-
-test("NVDA History items integrity and formatters", () => {
-  assert.ok(fs.existsSync(historyFile), "history.json must exist");
-  const historyData = JSON.parse(fs.readFileSync(historyFile, "utf-8"));
+test("NVDA History items integrity and formatters", async () => {
+  const response = await fetch("http://127.0.0.1:8787/api/history");
+  assert.equal(response.status, 200);
+  const { items: historyData } = await response.json();
   const nvdaItems = historyData.filter((item) => item.ticker === "NVDA");
 
   assert.ok(nvdaItems.length > 0, "NVDA items must exist in history");

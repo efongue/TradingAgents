@@ -8,7 +8,6 @@ a library. The original CLI and framework files are not modified.
 from __future__ import annotations
 
 import ast
-from concurrent.futures import ThreadPoolExecutor, as_completed
 import json
 import mimetypes
 import os
@@ -20,6 +19,7 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -43,6 +43,7 @@ from openai import DEFAULT_MAX_RETRIES  # noqa: E402
 load_dotenv(ROOT / ".env")
 
 from langchain_core.callbacks import BaseCallbackHandler  # noqa: E402
+
 from tradingagents.dataflows.market_data_validator import (  # noqa: E402
     build_verified_market_snapshot,
 )
@@ -233,11 +234,11 @@ PORTFOLIO_NODE_TO_KEY = {
 }
 
 GRAPH_NODE_STAGE_INDEX = {
-    **{node: 1 for node in ANALYST_NODE_TO_KEY},
-    **{node: 2 for node in DEBATE_NODE_TO_KEY},
-    **{node: 3 for node in TRADER_NODE_TO_KEY},
-    **{node: 4 for node in RISK_NODE_TO_KEY},
-    **{node: 5 for node in PORTFOLIO_NODE_TO_KEY},
+    **dict.fromkeys(ANALYST_NODE_TO_KEY, 1),
+    **dict.fromkeys(DEBATE_NODE_TO_KEY, 2),
+    **dict.fromkeys(TRADER_NODE_TO_KEY, 3),
+    **dict.fromkeys(RISK_NODE_TO_KEY, 4),
+    **dict.fromkeys(PORTFOLIO_NODE_TO_KEY, 5),
 }
 LINKABLE_STAGE_REPORT_KEYS = frozenset({*ANALYST_NODE_SPECS, "bull", "bear", "trader", "conservative", "neutral", "aggressive", "portfolio"})
 
@@ -1726,7 +1727,7 @@ def compute_portfolio_performance(force_refresh: bool = False) -> dict:
         _PERF_CACHE["data"] = result
         return result
 
-    tickers = set(item.get("ticker") for item in history if item.get("ticker"))
+    tickers = {item.get("ticker") for item in history if item.get("ticker")}
     today = date.today()
 
     sp500_df = None

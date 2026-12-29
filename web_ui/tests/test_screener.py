@@ -3,7 +3,6 @@ from unittest.mock import patch
 
 import pandas as pd
 
-from web_ui import server
 from web_ui.screener import (
     combine_with_agent_score,
     resolve_symbols,
@@ -11,6 +10,7 @@ from web_ui.screener import (
     screen_universe,
     universe_catalog,
 )
+from web_ui.tests.server_fixture import server
 
 
 def market_frame(start: float, end: float, *, rows: int = 90, volume: float = 2_000_000) -> pd.DataFrame:
